@@ -33,7 +33,7 @@ const WISH_URL = 'https://formspree.io/f/xeepbyjn';
 const STATS_URL = 'https://wfrtltqzhmeaildtlxga.supabase.co';
 const STATS_KEY = 'sb_publishable_Ic-sGCsYX6A3977v6kDEQA_i0W63MOG';
 // Versionsnummer für die Anzeige in der App. Bei jedem Update zusammen mit VERSION in sw.js hochzählen.
-const APP_VERSION = '1.30.1';
+const APP_VERSION = '1.30.2';
 // Eigene Speichernamen, damit diese Entwicklungs-Version die Daten der Live-App (gleiche Domain) nicht berührt
 const KEY = 'biss-beta.v1';
 const DEFAULTS = () => ({
@@ -406,7 +406,7 @@ function viewGoals() {
   <p class="foot">Alle Daten bleiben auf diesem Gerät. Es gibt kein Konto.${adsOn() ? ' Die Werbung in dieser Beta ist nur eine Demo mit ausgedachten Anzeigen, es werden keine Daten an Werbefirmen gesendet.' : ''} Eingebaute Lebensmittel sind Richtwerte. Die Online-Suche und der Barcode-Scan nutzen Open Food Facts (offene Datenbank, ODbL).${STATS_URL ? ' Biss zählt anonym, wie oft und wie lange die App geöffnet wird. Dabei werden kein Name, keine dauerhafte Kennung und keine Einträge gesendet.' : ''}</p>
   <section class="list"><button class="it danger" data-act="wipe">Alle Daten löschen</button></section>
   ${isAdmin() ? `<div class="hdr"><span>Admin</span></div>
-  <section class="list icons"><button class="it" data-act="lockPreview">${tile('warn', ['#ff6b8a', '#e3123f'])}<div class="n"><b>Abmelden</b><span>Wieder rein: „Ich bin Admin“ und ${bioReady() ? 'Fingerabdruck oder Passwort' : 'Passwort'}</span></div><span class="chev">${icon('right')}</span></button>${bioAvail ? `
+  <section class="list icons"><button class="it" data-act="lockPreview">${tile('warn', ['#ff6b8a', '#e3123f'])}<div class="n"><b>Abmelden</b><span>Wieder rein: auf „Ich bin Admin“ tippen</span></div><span class="chev">${icon('right')}</span></button>${bioAvail ? `
   <button class="it" data-act="bioToggle">${tile('check', ['#34c759', '#248a3d'])}<div class="n"><b>Anmeldung per Fingerabdruck</b><span>${bioStored() ? 'Eingerichtet · Tippen zum Ausschalten' : 'Aus · Tippen zum Einrichten'}</span></div><span class="chev">${icon('right')}</span></button>` : ''}</section>` : ''}
   <p class="ver" data-act="verTap">Biss · Version ${APP_VERSION}</p>`;
 }
@@ -2041,29 +2041,13 @@ function showLock(st) {
       <div class="mx nx">
         <img class="nx-logo mx-in" src="icons/icon-192.png" alt="Biss">
         <p class="nx-txt mx-in" style="animation-delay:.15s">${esc(st.text || 'Nach einem Update wieder verfügbar')}</p>
-        <form class="nx-card mx-in" id="nxForm" style="animation-delay:.3s" autocomplete="on" novalidate>
-          <label class="nx-f"><span>E-Mail</span><input type="email" id="nxMail" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" enterkeyhint="next" placeholder="name@beispiel.de"></label>
-          <label class="nx-f"><span>Passwort</span><input type="password" id="nxPw" autocomplete="current-password" enterkeyhint="go" placeholder="••••••••"></label>
-          <button class="nx-btn" type="submit">Anmelden</button>
-          ${bioButton('nx-bio')}
-          <p class="nx-err" id="nxErr" role="alert"></p>
-        </form>
+        <div class="nx-card mx-in" style="animation-delay:.3s">
+          <button class="nx-btn" type="button" id="nxEnter">Ich bin Admin</button>
+        </div>
         <p class="nx-foot mx-in" style="animation-delay:.45s">© ${new Date().getFullYear()} Biss</p>
       </div>`;
     const vid = $('.nx-vid', el); vid.muted = true; vid.play().catch(() => {}); // iOS startet stumme Videos sonst manchmal nicht
-    const form = $('#nxForm', el), mail = $('#nxMail', el), pw = $('#nxPw', el), err = $('#nxErr', el);
-    const fail = (msg, field) => { err.textContent = msg; form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake'); field.focus(); field.select(); };
-    mail.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pw.focus(); } });
-    wireBio(el, err);
-    form.addEventListener('submit', async ev => {
-      ev.preventDefault();
-      if (Date.now() < admWait) { err.textContent = `Zu viele Versuche. Bitte ${Math.ceil((admWait - Date.now()) / 1000)} Sekunden warten.`; return; }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail.value.trim())) return fail('Bitte eine gültige E-Mail-Adresse eingeben.', mail);
-      if (!pw.value) return fail('Bitte das Passwort eingeben.', pw);
-      if (await sha256(mail.value.trim().toLowerCase()) === ADMIN_MAIL_HASH && await sha256(pw.value.trim()) === ADMIN_HASH) { admFails = 0; pw.blur(); afterPwLogin(el, 'Willkommen zurück'); return; }
-      if (++admFails >= 5) { admWait = Date.now() + 30000; admFails = 0; }
-      fail('E-Mail oder Passwort ist falsch.', pw);
-    });
+    $('#nxEnter', el).addEventListener('click', () => unlockOwner(el, 'Willkommen zurück')); // Login entfernt: ein Tipp genügt
     return;
   }
   const STEPS = st.schritte && st.schritte.length ? st.schritte : ['Neue Funktionen werden eingespielt', 'Lebensmittel-Datenbank wird optimiert', 'Feinschliff am Design', 'Gleich ist es so weit'];
@@ -2091,7 +2075,7 @@ function showLock(st) {
     clearTimeout(tT); tT = setTimeout(() => { taps = 0; }, 2000);
     if (++taps >= 7) unlockOwner(el, 'Sperre auf diesem Gerät aufgehoben');
   });
-  $('#lockAdmin', el).addEventListener('click', () => showAdminLogin(el, st));
+  $('#lockAdmin', el).addEventListener('click', () => unlockOwner(el, 'Willkommen zurück, Admin')); // Login entfernt: ein Tipp genügt
 }
 function unlockOwner(el, msg) {
   try { localStorage.removeItem(RELOCK_KEY); } catch (e) { /* egal */ }
